@@ -109,7 +109,7 @@ php_modules:
 #  - mysql
 #  - oauth
 #  - odbc
-#  - opcache    # built into PHP 8.5 and later: only list it when every version above is 8.4 or older
+#  - opcache    # built into PHP 8.5 and later, so only installed for 8.4 and older
 #  - pcov
 #  - pgsql
 #  - phpdbg

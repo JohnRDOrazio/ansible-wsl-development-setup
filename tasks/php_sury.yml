@@ -2,11 +2,31 @@
 # Ondřej Surý's PHP packages for Ubuntu 22.04 (jammy), 24.04 (noble) and 26.04 (resolute) are published
 # at packages.sury.org. The Launchpad PPA (ppa:ondrej/php) is frozen and gets no more updates, so it is
 # replaced; installed PHP packages stay and get their next updates from the new repository.
-# This follows https://packages.sury.org/php/README.txt
-- name: Install the deb.sury.org archive keyring
-  apt:
-    deb: https://packages.sury.org/debsuryorg-archive-keyring.deb
-  become: true
+# Like https://packages.sury.org/php/README.txt, but with the signing key inline in the deb822 file:
+# deb.sury.org publishes it only in binary form, so it is converted to ASCII armor first.
+- name: Download the deb.sury.org signing key
+  get_url:
+    url: https://packages.sury.org/php/apt.gpg
+    dest: /tmp/debsuryorg-php.gpg
+    mode: "0644"
+    force: true
+  check_mode: false
+  changed_when: false
+
+- name: Convert the deb.sury.org signing key to ASCII armor
+  shell: |
+    GNUPGHOME=$(mktemp -d)
+    export GNUPGHOME
+    gpg --quiet --import /tmp/debsuryorg-php.gpg && gpg --export --armor
+    status=$?
+    rm -rf "$GNUPGHOME" /tmp/debsuryorg-php.gpg
+    exit $status
+  args:
+    executable: /bin/bash
+  register: sury_signing_key
+  check_mode: false
+  changed_when: false
+  failed_when: sury_signing_key.rc != 0 or '-----BEGIN PGP PUBLIC KEY BLOCK-----' not in sury_signing_key.stdout
 
 - name: Remove the frozen Launchpad PPA (deb822 format)
   deb822_repository:
@@ -27,7 +47,7 @@
     uris: [https://packages.sury.org/php/]
     suites: ["{{ ansible_distribution_release }}"]
     components: [main]
-    signed_by: /usr/share/keyrings/debsuryorg-archive-keyring.gpg
+    signed_by: "{{ sury_signing_key.stdout }}"
     state: present
   become: true
 
@@ -40,10 +60,11 @@
   set_fact:
     php_versions_to_install: "{{ php_versions | map('regex_replace', '^(.*)$', 'php\\1') | list }}"
 
+# opcache is built into PHP 8.5 and later, which have no separate opcache package
 - name: Define list of PHP modules to install for each version
   set_fact:
-    php_modules_to_install: "{{ php_modules_to_install|default([]) + (php_modules | map('regex_replace', '^(.*)$', item ~ '-\\1') | list) }}"
-  with_items: "{{ php_versions_to_install }}"
+    php_modules_to_install: "{{ php_modules_to_install|default([]) + (php_modules | reject('equalto', 'opcache' if item is version('8.5', '>=') else '') | map('regex_replace', '^(.*)$', 'php' ~ item ~ '-\\1') | list) }}"
+  with_items: "{{ php_versions }}"
 
 - name: Report php_versions_to_install
   debug:
