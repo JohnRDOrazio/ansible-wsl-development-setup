@@ -291,10 +291,10 @@
     - name: "Set pinentry program"
       lineinfile:
         path: "~/.gnupg/gpg-agent.conf"
-        search_string: 'pinentry-program '
+        regexp: '^\s*pinentry-program\s'   # not a commented-out line
         line: "pinentry-program {{ gpg_pinentry_path | quote }}"
         state: present
-      when: gpg_pinentry_path && gpg_pinentry_path != None && gpg_pinentry_path | length > 0
+      when: gpg_pinentry_path | default('', true) | length > 0
 
 - name: Set Git global config
   when: set_git_global_config
