@@ -82,6 +82,7 @@ This will take care of the following tasks (according to whether you have enable
 - check if a GPG key exists for the current user, and if not, generate a new one
 - check if the GPG key is present on your Github profile, and if not, add it
 - make sure that `keychain` is installed and added to user profile (`~/.bashrc`)
+- optionally (`ssh_agent_service`) run `ssh-agent` as a systemd user service at a fixed address (`$XDG_RUNTIME_DIR/ssh-agent.socket`), which `keychain` adopts instead of starting its own agent, and point SSH at it through `~/.ssh/config`: terminals, editors and background jobs that started before the agent changed keep working. After each WSL restart, load the key once with `keychain ~/.ssh/id_ed25519`. This needs systemd enabled in WSL (`systemd=true` under `[boot]` in `/etc/wsl.conf`). After switching the option off, open new terminals (or restart VS Code): ones already open keep the old agent address.
 - set global git configuration with user, email, signing keys, commit sign turned on by default, and default branch name for new repos set to `main`
 - make sure that `FNM` (node version manager) is installed
 - make sure that `RBENV` (Ruby version manager) is installed
