@@ -547,6 +547,12 @@
                 export PINENTRY_USER_DATA=tty
               fi
             mode: "0644"
+          register: gpg_pinentry_bashrc
+
+        - name: "Tell to open new terminals"
+          debug:
+            msg: "Open new terminals and tmux windows: shells already open keep their old PINENTRY_USER_DATA until they read ~/.bashrc again."
+          when: gpg_pinentry_bashrc is changed
 
     - name: "Set pinentry program"
       lineinfile:
