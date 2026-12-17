@@ -253,6 +253,75 @@
         mode: "0644"
         path: "~/.bashrc"
         state: present
+      when: not ssh_agent_service | default(false)
+
+- name: "Run the SSH agent as a systemd user service at a fixed address"
+  when: generate_ssh_key and install_keychain and ssh_agent_service | default(false)
+  block:
+
+    - name: "Ensure keychain is installed"
+      apt:
+        update_cache: true
+        cache_valid_time: 86400
+        name: keychain
+        state: present
+      become: true
+
+    # Ubuntu's ssh-agent user unit only starts in an X11 session; this override starts it
+    # at login instead, at $XDG_RUNTIME_DIR/ssh-agent.socket
+    - name: "Ensure the ssh-agent service override exists"
+      copy:
+        src: files/ssh-agent.override.conf
+        dest: "~/.config/systemd/user/ssh-agent.service.d/override.conf"
+        mode: "0644"
+
+    - name: "Ensure services started by systemd find the agent"
+      copy:
+        content: |
+          # The ssh-agent user service (see ~/.config/systemd/user/ssh-agent.service.d/override.conf).
+          SSH_AUTH_SOCK=${XDG_RUNTIME_DIR}/ssh-agent.socket
+        dest: "~/.config/environment.d/ssh-agent.conf"
+        mode: "0644"
+
+    - name: "Ensure the ssh-agent service is enabled and running"
+      systemd_service:
+        name: ssh-agent.service
+        scope: user
+        daemon_reload: true
+        enabled: true
+        state: started
+
+    # keychain adopts the service (--inherit any) instead of starting its own agent, also
+    # when typed by hand, and only loads the key. ~/.ssh/agent.sock always names the
+    # service, so shells that started before a change still reach it through ~/.ssh/config.
+    - name: "Ensure keychain uses the ssh-agent service (.bashrc)"
+      blockinfile:
+        block: |
+          export GPG_TTY=$(tty)
+          if [ -S "$XDG_RUNTIME_DIR/ssh-agent.socket" ]; then
+            export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-agent.socket"
+            unset SSH_AGENT_PID   # it belongs to systemd; keychain must not pair it with an older agent
+            ln -sfn "$SSH_AUTH_SOCK" ~/.ssh/agent.sock
+          fi
+          eval $(keychain --agents ssh --inherit any --eval --noask {{ ssh_key_filename }})
+          alias keychain='keychain --inherit any'
+        marker_begin: "keychain START"
+        marker_end: "keychain END"
+        mode: "0644"
+        path: "~/.bashrc"
+        state: present
+
+    - name: "Ensure SSH reaches the agent through its fixed address (~/.ssh/config)"
+      blockinfile:
+        block: |
+          Host *
+              IdentityAgent ~/.ssh/agent.sock
+        marker: "# {mark} ssh-agent service ANSIBLE MANAGED BLOCK"
+        insertafter: EOF
+        create: true
+        mode: "0600"
+        path: "~/.ssh/config"
+        state: present
 
 - name: Set GPG agent config
   when: set_gpg_agent_config
