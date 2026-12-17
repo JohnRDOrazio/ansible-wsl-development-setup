@@ -48,7 +48,35 @@
     components: [main]
     signed_by: "{{ '/etc/apt/keyrings/google-cloud-cli.asc' if gcloud_key_file else gcloud_signing_key.content }}"
     state: present
+  register: gcloud_repo
   become: true
+
+# Another entry for the same repository with a different Signed-By (in a file with some other
+# name) makes APT reject every source. If this run wrote the source, take it out again, so
+# package operations keep working, and stop with APT's message.
+- name: "Check that APT can still read its sources"
+  command: apt-get indextargets --format '$(SITE)'
+  register: gcloud_apt_check
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: "Undo the Google Cloud SDK source when APT rejects it"
+  when: gcloud_apt_check.rc != 0
+  block:
+    - name: "Remove the Google Cloud SDK source this run added"
+      file:
+        path: /etc/apt/sources.list.d/google-cloud-cli.sources
+        state: absent
+      become: true
+      when: gcloud_repo is changed
+
+    - name: "Stop with APT's message"
+      fail:
+        msg: >-
+          APT cannot read its sources{{ ' with the Google Cloud SDK source added, so it was removed again' if gcloud_repo is changed else '' }}:
+          {{ gcloud_apt_check.stderr_lines | select('match', '^E:') | unique | join(' ') }}
+          Remove or fix the other entry for packages.cloud.google.com, then run the playbook again.
 
 - name: "Ensure the Google Cloud CLI is installed"
   apt:
