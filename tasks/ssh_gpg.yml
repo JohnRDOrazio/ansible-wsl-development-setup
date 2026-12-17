@@ -517,6 +517,13 @@
               export PINENTRY_USER_DATA=vscode
             create: true
             mode: "0644"
+          register: gpg_pinentry_vscode_marker
+
+        # VS Code reads server-env-setup only when it starts its server in WSL
+        - name: "Tell to restart VS Code's WSL server"
+          debug:
+            msg: "Close every VS Code window connected to WSL and run `wsl --shutdown` (or the \"Kill VS Code Server on Host...\" command), so that VS Code's requests get its pinentry."
+          when: gpg_pinentry_vscode_marker is changed
 
         - name: "Mark the requests of services started by systemd, such as gpg-agent itself"
           copy:
@@ -526,12 +533,18 @@
               # See ~/.local/bin/pinentry-wsl; VS Code sets "vscode" instead.
               PINENTRY_USER_DATA=tty
 
-        - name: "Mark the requests of terminals (.bashrc), unless VS Code already did"
+        # Shells inherit "vscode" from the VS Code server, so decide per terminal: VS Code's own
+        # terminal sets TERM_PROGRAM=vscode; tmux (tmux), herdr (ghostty) and others set their own.
+        - name: "Mark the requests of terminals (.bashrc): VS Code's own terminal or another"
           blockinfile:
             path: "{{ ansible_env.HOME }}/.bashrc"
             marker: "# {mark} pinentry ANSIBLE MANAGED BLOCK"
             block: |
-              export PINENTRY_USER_DATA="${PINENTRY_USER_DATA:-tty}"
+              if [ "${TERM_PROGRAM:-}" = vscode ]; then
+                export PINENTRY_USER_DATA=vscode
+              else
+                export PINENTRY_USER_DATA=tty
+              fi
             mode: "0644"
 
     - name: "Set pinentry program"

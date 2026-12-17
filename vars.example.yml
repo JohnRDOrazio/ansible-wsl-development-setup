@@ -40,9 +40,11 @@ github_api_token: my_api_token      #*
 # Here you can also set the TTL for the GPG agent cache, seeing the default is 600 seconds = 10 minutes which can get frustrating
 # pinentry asks for the GPG passphrase. A Windows pinentry, such as Gpg4win's, takes the focus when working in VS Code;
 # in terminals of coding agents (herdr, tmux...) it can't be answered, so use pinentry-curses there.
-# Leave it empty to keep gpg-agent's default.
-# With gpg_pinentry_vscode_path also set, requests from VS Code use that one and all others gpg_pinentry_path
-# (a wrapper, ~/.local/bin/pinentry-wsl, picks it for each request).
+# With gpg_pinentry_vscode_path also set, requests from VS Code (its server and its own terminal) use that one
+# and all others gpg_pinentry_path, or pinentry-curses if that is empty (a wrapper, ~/.local/bin/pinentry-wsl,
+# picks it for each request).
+# To leave pinentry-program unset, empty both variables. That only keeps the playbook from writing it:
+# a pinentry-program already in ~/.gnupg/gpg-agent.conf stays until you remove it.
 gpg_realname: "your name here"      #*
 gpg_useremail: "{{ github_email }}"
 gpg_default_cache_ttl: 14400
