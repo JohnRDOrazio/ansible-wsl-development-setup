@@ -1,5 +1,14 @@
 ---
 # The Google Cloud CLI (gcloud), from Google's apt repository.
+# Google publishes the signing key in ASCII armor, so it goes inline into the deb822 source as is.
+- name: "Download Google's Cloud SDK signing key"
+  uri:
+    url: https://packages.cloud.google.com/apt/doc/apt-key.gpg
+    return_content: true
+  register: gcloud_signing_key
+  check_mode: false
+  failed_when: gcloud_signing_key.status != 200 or '-----BEGIN PGP PUBLIC KEY BLOCK-----' not in gcloud_signing_key.content
+
 - name: "Add Google's Cloud SDK apt repository"
   deb822_repository:
     name: google-cloud-cli
@@ -7,7 +16,7 @@
     uris: [https://packages.cloud.google.com/apt]
     suites: [cloud-sdk]
     components: [main]
-    signed_by: https://packages.cloud.google.com/apt/doc/apt-key.gpg
+    signed_by: "{{ gcloud_signing_key.content }}"
     state: present
   become: true
 
