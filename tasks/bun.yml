@@ -1,0 +1,58 @@
+---
+# Bun's own install script puts it in ~/.bun and adds it to PATH in ~/.bashrc.
+# Later updates are `bun upgrade`.
+- name: "Check whether Bun is installed"
+  stat:
+    path: "~/.bun/bin/bun"
+  register: bun_binary
+
+- name: "Install Bun"
+  when: not bun_binary.stat.exists
+  block:
+
+    - name: "Ensure curl and unzip are installed (Bun's install script needs them)"
+      apt:
+        name: [curl, unzip]
+        state: present
+        update_cache: true
+        cache_valid_time: 86400
+      become: true
+
+    # A private folder: a fixed name in /tmp could be planted by another account
+    - name: "Create a private folder for the install script"
+      tempfile:
+        state: directory
+        suffix: bun
+      register: bun_tmp
+      check_mode: false
+
+    - name: "Download and run the Bun install script"
+      block:
+        - name: "Download the Bun install script"
+          get_url:
+            url: https://bun.sh/install
+            dest: "{{ bun_tmp.path }}/install.sh"
+            mode: "0700"
+            force: true
+
+        - name: "Run the Bun install script"
+          command:
+            argv: "{{ ['bash', bun_tmp.path ~ '/install.sh'] + ([bun_version] if bun_version | default('') | length > 0 else []) }}"
+
+      always:
+        - name: "Remove the install script's folder"
+          file:
+            path: "{{ bun_tmp.path }}"
+            state: absent
+          check_mode: false
+
+- name: "Check the installed Bun version"
+  command: "{{ ansible_env.HOME }}/.bun/bin/bun --version"
+  register: bun_version_output
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: "Report the installed Bun version"
+  debug:
+    msg: "{{ ('Bun ' ~ bun_version_output.stdout) if bun_version_output.rc == 0 else 'Bun is not installed yet' }}"

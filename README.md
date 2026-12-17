@@ -82,8 +82,13 @@ This will take care of the following tasks (according to whether you have enable
 - check if a GPG key exists for the current user, and if not, generate a new one
 - check if the GPG key is present on your Github profile, and if not, add it
 - make sure that `keychain` is installed and added to user profile (`~/.bashrc`)
+- optionally (`ssh_agent_service`) run `ssh-agent` as a systemd user service at a fixed address (`$XDG_RUNTIME_DIR/ssh-agent.socket`), which `keychain` adopts instead of starting its own agent, and point SSH at it through `~/.ssh/config`: terminals, editors and background jobs that started before the agent changed keep working. After each WSL restart, load the key once with `keychain ~/.ssh/id_ed25519`. This needs systemd enabled in WSL (`systemd=true` under `[boot]` in `/etc/wsl.conf`). After switching the option off, open new terminals (or restart VS Code): ones already open keep the old agent address.
 - set global git configuration with user, email, signing keys, commit sign turned on by default, and default branch name for new repos set to `main`
+- make sure that `herdr-core` (`hc`) is installed, using its own install script (update it later with `hc update`)
 - make sure that `FNM` (node version manager) is installed
+- install the `fnm_default_node` version of Node.js, make it the default, and install the global npm packages listed in `npm_global_packages` into it (global packages belong to one Node.js version: after changing the default, run the playbook again)
+- make sure that `Bun` is installed, using its own install script (update it later with `bun upgrade`)
+- make sure that the Google Cloud CLI (`gcloud`) is installed from Google's apt repository
 - make sure that `RBENV` (Ruby version manager) is installed
 - make sure that the current latest stable version of `Ruby` is installed
 
@@ -101,6 +106,11 @@ This will take care of the following tasks (according to whether you have enable
 > Also, in order to set the pinentry program to the Windows version of pinentry-qt, it is recommended to install [GPG4Win](https://www.gpg4win.org/download.html) before running the playbook.
 > Adjust the path to the pinentry executable accordingly in the `gpg_pinentry_path` variable,
 > or comment it out / set it to None / set it to empty to avoid setting the `pinentry-program` in the `gpg-agent.conf`.
+
+> [!NOTE]
+> The Herdr app reaches `herdr-core` over [Tailscale](https://tailscale.com/). Tailscale is installed and signed in on Windows,
+> not by this playbook: with WSL's mirrored networking (`networkingMode=mirrored` under `[wsl2]` in `%USERPROFILE%\.wslconfig`),
+> WSL shares the Windows network, including its Tailscale address.
 
 # TODO
 This playbook could easily be made to work for other environments other than Ubuntu.
