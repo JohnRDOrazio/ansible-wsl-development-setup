@@ -60,15 +60,15 @@ remote_server_user: remoteserveruser #* when remote_server_authorize_key is true
 # useful for updating apt cache and apt installing packages
 ansible_become_password: sudopasswordhere #*
 
-# PHP 8.6 is available too, but most extensions (xdebug, imagick, redis, apcu...) are not built for it yet.
-# The ondrej PPA builds for Ubuntu 22.04 (jammy) and 24.04 (noble); not yet for 26.04 (resolute).
+# PHP comes from packages.sury.org on Ubuntu 22.04 (jammy), 24.04 (noble) and 26.04 (resolute),
+# and from the frozen Launchpad PPA on Ubuntu 20.04 (focal). The newest version becomes the default `php`.
 php_versions: # list here the versions of php you would like installed
+  - "8.6"
   - "8.5"
   - "8.4"
-  - "8.3"
 
 # uncomment the modules you would like to install
-# (those available for PHP 8.5 are listed here; each is installed for every version above)
+# (those available from packages.sury.org are listed here; each is installed for every version above)
 php_modules:
 #  - amqp
 #  - apcu
@@ -129,7 +129,7 @@ php_modules:
 #  - sqlite3
 #  - ssh2
 #  - stomp
-#  - swoole
+#  - swoole     # not available for PHP 8.6 yet
 #  - sybase
 #  - tidy
 #  - uopz
