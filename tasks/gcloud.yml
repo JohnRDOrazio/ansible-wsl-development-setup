@@ -1,0 +1,86 @@
+---
+# The Google Cloud CLI (gcloud), from Google's apt repository.
+# Google publishes the signing key in ASCII armor, so it goes inline into the deb822 source as is.
+# APT before 2.3 (Ubuntu 20.04) cannot read an inline key: there it goes into a key file instead.
+- name: "Download Google's Cloud SDK signing key"
+  uri:
+    url: https://packages.cloud.google.com/apt/doc/apt-key.gpg
+    return_content: true
+  register: gcloud_signing_key
+  check_mode: false
+  failed_when: gcloud_signing_key.status != 200 or '-----BEGIN PGP PUBLIC KEY BLOCK-----' not in gcloud_signing_key.content
+
+- name: "Use a key file where APT cannot read an inline key"
+  set_fact:
+    gcloud_key_file: "{{ ansible_facts['distribution_version'] is version('22.04', '<') }}"
+
+- name: "Ensure /etc/apt/keyrings exists"
+  file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+  become: true
+  when: gcloud_key_file
+
+- name: "Save Google's Cloud SDK signing key as a key file"
+  copy:
+    content: "{{ gcloud_signing_key.content }}"
+    dest: /etc/apt/keyrings/google-cloud-cli.asc
+    mode: "0644"
+  become: true
+  when: gcloud_key_file
+
+# Google's older instructions wrote this one-line source with its own key file. Two entries for
+# the same repository with different Signed-By values make APT reject both, which would stop
+# every package operation, so the old one goes before the new one is written.
+- name: "Remove the older one-line Google Cloud SDK source"
+  file:
+    path: /etc/apt/sources.list.d/google-cloud-sdk.list
+    state: absent
+  become: true
+
+- name: "Add Google's Cloud SDK apt repository"
+  deb822_repository:
+    name: google-cloud-cli
+    types: [deb]
+    uris: [https://packages.cloud.google.com/apt]
+    suites: [cloud-sdk]
+    components: [main]
+    signed_by: "{{ '/etc/apt/keyrings/google-cloud-cli.asc' if gcloud_key_file else gcloud_signing_key.content }}"
+    state: present
+  register: gcloud_repo
+  become: true
+
+# Another entry for the same repository with a different Signed-By (in a file with some other
+# name) makes APT reject every source. If this run wrote the source, take it out again, so
+# package operations keep working, and stop with APT's message.
+- name: "Check that APT can still read its sources"
+  command: apt-get indextargets --format '$(SITE)'
+  register: gcloud_apt_check
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: "Undo the Google Cloud SDK source when APT rejects it"
+  when: gcloud_apt_check.rc != 0
+  block:
+    - name: "Remove the Google Cloud SDK source this run added"
+      file:
+        path: /etc/apt/sources.list.d/google-cloud-cli.sources
+        state: absent
+      become: true
+      when: gcloud_repo is changed
+
+    - name: "Stop with APT's message"
+      fail:
+        msg: >-
+          APT cannot read its sources{{ ' with the Google Cloud SDK source added, so it was removed again' if gcloud_repo is changed else '' }}:
+          {{ gcloud_apt_check.stderr_lines | select('match', '^E:') | unique | join(' ') }}
+          Remove or fix the other entry for packages.cloud.google.com, then run the playbook again.
+
+- name: "Ensure the Google Cloud CLI is installed"
+  apt:
+    name: google-cloud-cli
+    state: present
+    update_cache: true
+  become: true
