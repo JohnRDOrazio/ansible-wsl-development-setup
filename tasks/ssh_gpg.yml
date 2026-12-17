@@ -535,12 +535,13 @@
 
         # Shells inherit "vscode" from the VS Code server, so decide per terminal: VS Code's own
         # terminal sets TERM_PROGRAM=vscode; tmux (tmux), herdr (ghostty) and others set their own.
+        # tmux before 3.2 keeps an inherited TERM_PROGRAM, but always sets TMUX in its panes.
         - name: "Mark the requests of terminals (.bashrc): VS Code's own terminal or another"
           blockinfile:
             path: "{{ ansible_env.HOME }}/.bashrc"
             marker: "# {mark} pinentry ANSIBLE MANAGED BLOCK"
             block: |
-              if [ "${TERM_PROGRAM:-}" = vscode ]; then
+              if [ "${TERM_PROGRAM:-}" = vscode ] && [ -z "${TMUX:-}" ]; then
                 export PINENTRY_USER_DATA=vscode
               else
                 export PINENTRY_USER_DATA=tty
