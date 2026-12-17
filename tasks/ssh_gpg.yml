@@ -300,19 +300,25 @@
         enabled: true
         state: started
 
-    # An agent that was already running keeps its old address until it restarts. Checking the
-    # socket too catches a restart that an interrupted earlier run never got to.
-    - name: "Check that the agent serves the fixed socket"
-      stat:
-        path: "/run/user/{{ ansible_facts['user_uid'] }}/ssh-agent.socket"
-      register: ssh_agent_socket
+    # An agent that was already running keeps its old address until it restarts. Asking the
+    # fixed socket for its keys also catches a restart an interrupted earlier run never got to:
+    # ssh-add exits 0 or 1 when an agent answers there, and 2 when none does (even if a stale
+    # socket file is left behind).
+    - name: "Check that an agent answers at the fixed socket"
+      command: ssh-add -l
+      environment:
+        SSH_AUTH_SOCK: "/run/user/{{ ansible_facts['user_uid'] }}/ssh-agent.socket"
+      register: ssh_agent_answers
+      changed_when: false
+      failed_when: false
+      check_mode: false
 
-    - name: "Restart the ssh-agent service when its override changed or the socket is missing"
+    - name: "Restart the ssh-agent service when its override changed or no agent answers"
       systemd_service:
         name: ssh-agent.service
         scope: user
         state: restarted
-      when: ssh_agent_override is changed or not (ssh_agent_socket.stat.issock | default(false))
+      when: ssh_agent_override is changed or ssh_agent_answers.rc not in [0, 1]
 
     # The shell block below keeps this link current; create it now too, so that SSH finds the
     # agent through ~/.ssh/config before a new shell has started
@@ -378,11 +384,17 @@
         enabled: false
         state: stopped
 
+    - name: "Check for ~/.ssh/config"
+      stat:
+        path: "~/.ssh/config"
+      register: ssh_config_file
+
     - name: "Remove the agent's fixed address from ~/.ssh/config"
       blockinfile:
         marker: "# {mark} ssh-agent service ANSIBLE MANAGED BLOCK"
         path: "~/.ssh/config"
         state: absent
+      when: ssh_config_file.stat.exists
 
     - name: "Remove the environment file and the socket link"
       file:
@@ -402,10 +414,19 @@
         path: "~/.config/systemd/user/ssh-agent.service.d/override.conf"
         state: absent
 
-    - name: "Reload systemd user units"
-      systemd_service:
-        scope: user
-        daemon_reload: true
+# Outside the teardown, so that a reload an interrupted run never got to still happens
+- name: "Check whether systemd still has an old copy of the ssh-agent unit"
+  command: systemctl --user show ssh-agent.service --property=NeedDaemonReload --value
+  register: ssh_agent_need_reload
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: "Reload systemd user units"
+  systemd_service:
+    scope: user
+    daemon_reload: true
+  when: ssh_agent_need_reload.stdout | trim == 'yes'
 
 - name: Set GPG agent config
   when: set_gpg_agent_config
