@@ -10,28 +10,41 @@
   when: not bun_binary.stat.exists
   block:
 
-    - name: "Ensure unzip is installed (Bun's install script needs it)"
+    - name: "Ensure curl and unzip are installed (Bun's install script needs them)"
       apt:
-        name: unzip
+        name: [curl, unzip]
         state: present
         update_cache: true
         cache_valid_time: 86400
       become: true
 
-    - name: "Download the Bun install script"
-      get_url:
-        url: https://bun.sh/install
-        dest: /tmp/bun-install.sh
-        mode: "0700"
+    # A private folder: a fixed name in /tmp could be planted by another account
+    - name: "Create a private folder for the install script"
+      tempfile:
+        state: directory
+        suffix: bun
+      register: bun_tmp
+      check_mode: false
 
-    - name: "Run the Bun install script"
-      command:
-        argv: "{{ ['bash', '/tmp/bun-install.sh'] + ([bun_version] if bun_version | default('') | length > 0 else []) }}"
+    - name: "Download and run the Bun install script"
+      block:
+        - name: "Download the Bun install script"
+          get_url:
+            url: https://bun.sh/install
+            dest: "{{ bun_tmp.path }}/install.sh"
+            mode: "0700"
+            force: true
 
-    - name: "Remove the Bun install script"
-      file:
-        path: /tmp/bun-install.sh
-        state: absent
+        - name: "Run the Bun install script"
+          command:
+            argv: "{{ ['bash', bun_tmp.path ~ '/install.sh'] + ([bun_version] if bun_version | default('') | length > 0 else []) }}"
+
+      always:
+        - name: "Remove the install script's folder"
+          file:
+            path: "{{ bun_tmp.path }}"
+            state: absent
+          check_mode: false
 
 - name: "Check the installed Bun version"
   command: "{{ ansible_env.HOME }}/.bun/bin/bun --version"

@@ -1,6 +1,7 @@
 ---
 # The Google Cloud CLI (gcloud), from Google's apt repository.
 # Google publishes the signing key in ASCII armor, so it goes inline into the deb822 source as is.
+# APT before 2.3 (Ubuntu 20.04) cannot read an inline key: there it goes into a key file instead.
 - name: "Download Google's Cloud SDK signing key"
   uri:
     url: https://packages.cloud.google.com/apt/doc/apt-key.gpg
@@ -9,6 +10,26 @@
   check_mode: false
   failed_when: gcloud_signing_key.status != 200 or '-----BEGIN PGP PUBLIC KEY BLOCK-----' not in gcloud_signing_key.content
 
+- name: "Use a key file where APT cannot read an inline key"
+  set_fact:
+    gcloud_key_file: "{{ ansible_facts['distribution_version'] is version('22.04', '<') }}"
+
+- name: "Ensure /etc/apt/keyrings exists"
+  file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+  become: true
+  when: gcloud_key_file
+
+- name: "Save Google's Cloud SDK signing key as a key file"
+  copy:
+    content: "{{ gcloud_signing_key.content }}"
+    dest: /etc/apt/keyrings/google-cloud-cli.asc
+    mode: "0644"
+  become: true
+  when: gcloud_key_file
+
 - name: "Add Google's Cloud SDK apt repository"
   deb822_repository:
     name: google-cloud-cli
@@ -16,7 +37,7 @@
     uris: [https://packages.cloud.google.com/apt]
     suites: [cloud-sdk]
     components: [main]
-    signed_by: "{{ gcloud_signing_key.content }}"
+    signed_by: "{{ '/etc/apt/keyrings/google-cloud-cli.asc' if gcloud_key_file else gcloud_signing_key.content }}"
     state: present
   become: true
 

@@ -25,8 +25,18 @@
     - name: "Make Node.js {{ fnm_default_node }} the default"
       command: "{{ fnm_bin }} default {{ fnm_default_node }}"
 
-- name: "List the global npm packages of the default Node.js version"
-  command: "{{ fnm_bin }} exec --using=default -- npm ls --global --depth=0 --json"
+# Resolve the default once, so the list and the install use the same version
+# even if the default changes in between
+- name: "Resolve the default Node.js version"
+  command: "{{ fnm_bin }} exec --using=default -- node --version"
+  register: fnm_resolved_node
+  changed_when: false
+  check_mode: false
+  # in a dry run on a new machine Node.js is not installed yet
+  failed_when: fnm_resolved_node.rc != 0 and not ansible_check_mode
+
+- name: "List the global npm packages of Node.js {{ fnm_resolved_node.stdout | trim }}"
+  command: "{{ fnm_bin }} exec --using={{ fnm_resolved_node.stdout | trim }} -- npm ls --global --depth=0 --json"
   register: npm_globals_installed
   changed_when: false
   failed_when: false
@@ -45,5 +55,5 @@
 
 - name: "Install the missing global npm packages"
   command:
-    argv: "{{ [fnm_bin, 'exec', '--using=default', '--', 'npm', 'install', '--global'] + npm_globals_missing }}"
+    argv: "{{ [fnm_bin, 'exec', '--using=' ~ (fnm_resolved_node.stdout | trim), '--', 'npm', 'install', '--global'] + npm_globals_missing }}"
   when: npm_globals_missing | length > 0
