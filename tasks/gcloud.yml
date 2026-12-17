@@ -1,0 +1,19 @@
+---
+# The Google Cloud CLI (gcloud), from Google's apt repository.
+- name: "Add Google's Cloud SDK apt repository"
+  deb822_repository:
+    name: google-cloud-cli
+    types: [deb]
+    uris: [https://packages.cloud.google.com/apt]
+    suites: [cloud-sdk]
+    components: [main]
+    signed_by: https://packages.cloud.google.com/apt/doc/apt-key.gpg
+    state: present
+  become: true
+
+- name: "Ensure the Google Cloud CLI is installed"
+  apt:
+    name: google-cloud-cli
+    state: present
+    update_cache: true
+  become: true
