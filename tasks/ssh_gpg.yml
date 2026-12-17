@@ -267,6 +267,14 @@
         state: present
       become: true
 
+    - name: "Ensure the folders for the service override and its environment exist"
+      file:
+        path: "{{ item }}"
+        state: directory
+      loop:
+        - "~/.config/systemd/user/ssh-agent.service.d"
+        - "~/.config/environment.d"
+
     # Ubuntu's ssh-agent user unit only starts in an X11 session; this override starts it
     # at login instead, at $XDG_RUNTIME_DIR/ssh-agent.socket
     - name: "Ensure the ssh-agent service override exists"
@@ -274,6 +282,7 @@
         src: files/ssh-agent.override.conf
         dest: "~/.config/systemd/user/ssh-agent.service.d/override.conf"
         mode: "0644"
+      register: ssh_agent_override
 
     - name: "Ensure services started by systemd find the agent"
       copy:
@@ -290,6 +299,23 @@
         daemon_reload: true
         enabled: true
         state: started
+
+    # An agent that was already running keeps its old address until it restarts
+    - name: "Restart the ssh-agent service when its override changed"
+      systemd_service:
+        name: ssh-agent.service
+        scope: user
+        state: restarted
+      when: ssh_agent_override is changed
+
+    # The shell block below keeps this link current; create it now too, so that SSH finds the
+    # agent through ~/.ssh/config before a new shell has started
+    - name: "Ensure ~/.ssh/agent.sock points to the service's socket"
+      file:
+        src: "/run/user/{{ ansible_facts['user_uid'] }}/ssh-agent.socket"
+        dest: "~/.ssh/agent.sock"
+        state: link
+        force: true
 
     # keychain adopts the service (--inherit any) instead of starting its own agent, also
     # when typed by hand, and only loads the key. ~/.ssh/agent.sock always names the
@@ -322,6 +348,44 @@
         mode: "0600"
         path: "~/.ssh/config"
         state: present
+
+# When ssh_agent_service is switched off after being on, undo it, so that keychain's own agent
+# (the block above) is used again. Only when the override shows the playbook set the service up.
+- name: "Check for the ssh-agent service override"
+  stat:
+    path: "~/.config/systemd/user/ssh-agent.service.d/override.conf"
+  register: ssh_agent_override_file
+
+- name: "Stop running the SSH agent as a systemd user service"
+  when: not ssh_agent_service | default(false) and ssh_agent_override_file.stat.exists
+  block:
+
+    - name: "Stop and disable the ssh-agent service"
+      systemd_service:
+        name: ssh-agent.service
+        scope: user
+        enabled: false
+        state: stopped
+
+    - name: "Remove the service override, its environment file and the socket link"
+      file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "~/.config/systemd/user/ssh-agent.service.d/override.conf"
+        - "~/.config/environment.d/ssh-agent.conf"
+        - "~/.ssh/agent.sock"
+
+    - name: "Reload systemd user units"
+      systemd_service:
+        scope: user
+        daemon_reload: true
+
+    - name: "Remove the agent's fixed address from ~/.ssh/config"
+      blockinfile:
+        marker: "# {mark} ssh-agent service ANSIBLE MANAGED BLOCK"
+        path: "~/.ssh/config"
+        state: absent
 
 - name: Set GPG agent config
   when: set_gpg_agent_config
