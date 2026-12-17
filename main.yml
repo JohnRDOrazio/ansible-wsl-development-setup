@@ -20,6 +20,18 @@
       include_tasks: tasks/fnm_node.yml
       when: install_fnm_node
 
+    - name: Install Node.js and global npm packages
+      include_tasks: tasks/npm_globals.yml
+      when: install_fnm_node and install_npm_globals | default(false)
+
+    - name: Install Bun
+      include_tasks: tasks/bun.yml
+      when: install_bun | default(false)
+
+    - name: Install the Google Cloud CLI
+      include_tasks: tasks/gcloud.yml
+      when: install_gcloud_cli | default(false)
+
     # Let's not worry about Yarn for now, seeing it has moved to versions 2, 3 and even 4
     # - name: "Ensure yarn is installed"
     #   community.general.npm:

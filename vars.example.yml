@@ -11,6 +11,9 @@ ssh_agent_service: true        #run ssh-agent as a systemd user service at a fix
 set_gpg_agent_config: true
 set_git_global_config: true
 install_fnm_node: true
+install_npm_globals: true       #make sure to set the Node.js version and the packages to install below
+install_bun: true
+install_gcloud_cli: true
 install_herdr_core: true       #herdr-core (hc), terminals for coding agents and the Herdr app
 install_rbenv_ruby: true
 install_php: true               #make sure to set the desired version(s) of PHP to install below
@@ -43,6 +46,30 @@ gpg_max_cache_ttl: 14400
 gpg_default_cache_ttl_ssh: 14400
 gpg_max_cache_ttl_ssh: 14400
 gpg_pinentry_path: "/mnt/c/Program Files (x86)/Gpg4win/bin/pinentry.exe"
+
+# the Node.js version that fnm installs and makes the default: a major version such as "26", or a full one
+# global npm packages are installed into this version; after changing it, run the playbook again
+fnm_default_node: "26"
+# global npm packages; an entry may pin a version, such as "typescript@6"
+npm_global_packages:
+  - "@google/clasp"
+  - "@google/gemini-cli"
+  - "@openai/codex"
+  - "@github/copilot"
+  - "@vscode/vsce"
+  - "ovsx"
+  - "genkit-cli"
+  - "typescript"
+  - "typescript-language-server"
+  - "intelephense"
+  - "pyright"
+  - "markdownlint-cli"
+  - "wikibase-cli"
+  - "@codacy/analysis-cli"
+  - "@codacy/codacy-cloud-cli"
+
+# leave empty for the latest Bun, or pin a release tag such as "bun-v1.3.3"; once installed, update with `bun upgrade`
+bun_version: ""
 
 # leave empty for the latest herdr-core release, or pin one such as "0.1.23";
 # once installed, update with `hc update`

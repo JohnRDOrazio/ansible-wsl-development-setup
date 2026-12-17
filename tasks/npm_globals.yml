@@ -1,0 +1,59 @@
+---
+# Global npm packages belong to one Node.js version under fnm. This installs fnm_default_node,
+# makes it the default and installs the listed packages into it. After changing the default
+# version, run the playbook again to install the packages into the new one.
+- name: "Set the path to fnm"
+  set_fact:
+    fnm_bin: "{{ ansible_env.HOME }}/.local/share/fnm/fnm"
+
+- name: "Check the default Node.js version"
+  command: "{{ fnm_bin }} exec --using=default -- node --version"
+  register: fnm_default_check
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: "Install Node.js {{ fnm_default_node }} and make it the default"
+  when: fnm_default_check.rc != 0 or not ((fnm_default_check.stdout | trim) ~ '.').startswith('v' ~ fnm_default_node ~ '.')
+  block:
+
+    - name: "Install Node.js {{ fnm_default_node }}"
+      command: "{{ fnm_bin }} install {{ fnm_default_node }}"
+      register: fnm_install
+      changed_when: "'already installed' not in (fnm_install.stdout ~ fnm_install.stderr)"
+
+    - name: "Make Node.js {{ fnm_default_node }} the default"
+      command: "{{ fnm_bin }} default {{ fnm_default_node }}"
+
+# Resolve the default once, so the list and the install use the same version
+# even if the default changes in between
+- name: "Resolve the default Node.js version"
+  command: "{{ fnm_bin }} exec --using=default -- node --version"
+  register: fnm_resolved_node
+  changed_when: false
+  check_mode: false
+  # in a dry run on a new machine Node.js is not installed yet
+  failed_when: fnm_resolved_node.rc != 0 and not ansible_check_mode
+
+- name: "List the global npm packages of Node.js {{ fnm_resolved_node.stdout | trim }}"
+  command: "{{ fnm_bin }} exec --using={{ fnm_resolved_node.stdout | trim }} -- npm ls --global --depth=0 --json"
+  register: npm_globals_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# An entry may pin a version (typescript@6): it counts as installed when a package of that name is.
+- name: "Find the global npm packages that are missing"
+  vars:
+    npm_installed_names: "{{ ((npm_globals_installed.stdout | default('{}', true) | from_json).dependencies | default({})).keys() | list }}"
+  set_fact:
+    npm_globals_missing: "{{ npm_global_packages | default([]) | reject('regex', '^(' ~ (npm_installed_names | map('regex_escape') | join('|')) ~ ')(@[^/]*)?$') | list }}"
+
+- name: "Report the global npm packages to install"
+  debug:
+    var: npm_globals_missing
+
+- name: "Install the missing global npm packages"
+  command:
+    argv: "{{ [fnm_bin, 'exec', '--using=' ~ (fnm_resolved_node.stdout | trim), '--', 'npm', 'install', '--global'] + npm_globals_missing }}"
+  when: npm_globals_missing | length > 0
