@@ -30,6 +30,15 @@
   become: true
   when: gcloud_key_file
 
+# Google's older instructions wrote this one-line source with its own key file. Two entries for
+# the same repository with different Signed-By values make APT reject both, which would stop
+# every package operation, so the old one goes before the new one is written.
+- name: "Remove the older one-line Google Cloud SDK source"
+  file:
+    path: /etc/apt/sources.list.d/google-cloud-sdk.list
+    state: absent
+  become: true
+
 - name: "Add Google's Cloud SDK apt repository"
   deb822_repository:
     name: google-cloud-cli
