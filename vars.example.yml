@@ -36,6 +36,8 @@ github_api_token: my_api_token      #*
 # pinentry asks for the GPG passphrase. A Windows pinentry, such as Gpg4win's, takes the focus when working in VS Code;
 # in terminals of coding agents (herdr, tmux...) it can't be answered, so use pinentry-curses there.
 # Leave it empty to keep gpg-agent's default.
+# With gpg_pinentry_vscode_path also set, requests from VS Code use that one and all others gpg_pinentry_path
+# (a wrapper, ~/.local/bin/pinentry-wsl, picks it for each request).
 gpg_realname: "your name here"      #*
 gpg_useremail: "{{ github_email }}"
 gpg_default_cache_ttl: 14400
@@ -43,7 +45,7 @@ gpg_max_cache_ttl: 14400
 gpg_default_cache_ttl_ssh: 14400
 gpg_max_cache_ttl_ssh: 14400
 gpg_pinentry_path: "/usr/bin/pinentry-curses"
-#gpg_pinentry_path: "/mnt/c/Program Files (x86)/Gpg4win/bin/pinentry.exe"
+gpg_pinentry_vscode_path: "/mnt/c/Program Files (x86)/Gpg4win/bin/pinentry.exe"
 
 # git global configuration
 git_user_name: "{{ gpg_realname }}"
