@@ -300,13 +300,19 @@
         enabled: true
         state: started
 
-    # An agent that was already running keeps its old address until it restarts
-    - name: "Restart the ssh-agent service when its override changed"
+    # An agent that was already running keeps its old address until it restarts. Checking the
+    # socket too catches a restart that an interrupted earlier run never got to.
+    - name: "Check that the agent serves the fixed socket"
+      stat:
+        path: "/run/user/{{ ansible_facts['user_uid'] }}/ssh-agent.socket"
+      register: ssh_agent_socket
+
+    - name: "Restart the ssh-agent service when its override changed or the socket is missing"
       systemd_service:
         name: ssh-agent.service
         scope: user
         state: restarted
-      when: ssh_agent_override is changed
+      when: ssh_agent_override is changed or not (ssh_agent_socket.stat.issock | default(false))
 
     # The shell block below keeps this link current; create it now too, so that SSH finds the
     # agent through ~/.ssh/config before a new shell has started
@@ -350,14 +356,19 @@
         state: present
 
 # When ssh_agent_service is switched off after being on, undo it, so that keychain's own agent
-# (the block above) is used again. Only when the override shows the playbook set the service up.
-- name: "Check for the ssh-agent service override"
-  stat:
+# (the block above) is used again. Only when the override carries the playbook's marker: an
+# override someone wrote themselves is left alone. The override goes last, so that an
+# interrupted teardown is finished by the next run.
+- name: "Read the ssh-agent service override"
+  slurp:
     path: "~/.config/systemd/user/ssh-agent.service.d/override.conf"
-  register: ssh_agent_override_file
+  register: ssh_agent_override_content
+  failed_when: false
 
 - name: "Stop running the SSH agent as a systemd user service"
-  when: not ssh_agent_service | default(false) and ssh_agent_override_file.stat.exists
+  when:
+    - not ssh_agent_service | default(false)
+    - "'Managed by ansible-wsl-development-setup' in (ssh_agent_override_content.content | default('') | b64decode)"
   block:
 
     - name: "Stop and disable the ssh-agent service"
@@ -367,25 +378,34 @@
         enabled: false
         state: stopped
 
-    - name: "Remove the service override, its environment file and the socket link"
-      file:
-        path: "{{ item }}"
-        state: absent
-      loop:
-        - "~/.config/systemd/user/ssh-agent.service.d/override.conf"
-        - "~/.config/environment.d/ssh-agent.conf"
-        - "~/.ssh/agent.sock"
-
-    - name: "Reload systemd user units"
-      systemd_service:
-        scope: user
-        daemon_reload: true
-
     - name: "Remove the agent's fixed address from ~/.ssh/config"
       blockinfile:
         marker: "# {mark} ssh-agent service ANSIBLE MANAGED BLOCK"
         path: "~/.ssh/config"
         state: absent
+
+    - name: "Remove the environment file and the socket link"
+      file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "~/.config/environment.d/ssh-agent.conf"
+        - "~/.ssh/agent.sock"
+
+    # The user manager keeps the value from environment.d until it restarts
+    - name: "Remove the agent's address from the systemd user environment"
+      command: systemctl --user unset-environment SSH_AUTH_SOCK
+      changed_when: true
+
+    - name: "Remove the service override"
+      file:
+        path: "~/.config/systemd/user/ssh-agent.service.d/override.conf"
+        state: absent
+
+    - name: "Reload systemd user units"
+      systemd_service:
+        scope: user
+        daemon_reload: true
 
 - name: Set GPG agent config
   when: set_gpg_agent_config
