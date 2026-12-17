@@ -11,6 +11,7 @@ ssh_agent_service: true        #run ssh-agent as a systemd user service at a fix
 set_gpg_agent_config: true
 set_git_global_config: true
 install_fnm_node: true
+install_herdr_core: true       #herdr-core (hc), terminals for coding agents and the Herdr app
 install_rbenv_ruby: true
 install_php: true               #make sure to set the desired version(s) of PHP to install below
 install_composer: true
@@ -42,6 +43,10 @@ gpg_max_cache_ttl: 14400
 gpg_default_cache_ttl_ssh: 14400
 gpg_max_cache_ttl_ssh: 14400
 gpg_pinentry_path: "/mnt/c/Program Files (x86)/Gpg4win/bin/pinentry.exe"
+
+# leave empty for the latest herdr-core release, or pin one such as "0.1.23";
+# once installed, update with `hc update`
+herdr_core_version: ""
 
 # git global configuration
 git_user_name: "{{ gpg_realname }}"
