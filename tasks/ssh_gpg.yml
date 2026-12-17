@@ -473,13 +473,99 @@
         line: "max-cache-ttl-ssh {{ gpg_max_cache_ttl_ssh }}"
         state: present
 
+    # With gpg_pinentry_vscode_path, gpg-agent runs a wrapper that picks the pinentry for each request.
+    # gpg passes PINENTRY_USER_DATA from the program asking for the passphrase through to pinentry:
+    # VS Code sets it to "vscode", and gets the pinentry that takes the focus there (Gpg4win's);
+    # everything else sets it to "tty", and gets gpg_pinentry_path. Every client must set it, since
+    # gpg-agent otherwise falls back to the value it was started with.
+    - name: "Choose the pinentry program"
+      set_fact:
+        gpg_pinentry_program: "{{ (ansible_env.HOME ~ '/.local/bin/pinentry-wsl') if gpg_pinentry_vscode_path | default('', true) | length > 0 else gpg_pinentry_path | default('', true) }}"
+
+    - name: "Set up the pinentry wrapper for VS Code and terminals"
+      when: gpg_pinentry_vscode_path | default('', true) | length > 0
+      block:
+
+        - name: "Ensure the folders for the wrapper and the environment settings exist"
+          file:
+            path: "{{ item }}"
+            state: directory
+          loop:
+            - "{{ ansible_env.HOME }}/.local/bin"
+            - "{{ ansible_env.HOME }}/.config/environment.d"
+            - "{{ ansible_env.HOME }}/.vscode-server"
+
+        - name: "Install the pinentry wrapper"
+          copy:
+            dest: "{{ ansible_env.HOME }}/.local/bin/pinentry-wsl"
+            mode: "0755"
+            content: |
+              #!/bin/sh
+              # gpg-agent's pinentry (ansible-wsl-development-setup): requests from VS Code get the
+              # pinentry that takes the focus there, all others get the terminal one.
+              # gpg passes PINENTRY_USER_DATA from the program that asks for the passphrase.
+              if [ "$PINENTRY_USER_DATA" = vscode ] && [ -x {{ gpg_pinentry_vscode_path | quote }} ]; then
+                exec {{ gpg_pinentry_vscode_path | quote }} "$@"
+              fi
+              exec {{ (gpg_pinentry_path | default('/usr/bin/pinentry-curses', true)) | quote }} "$@"
+
+        - name: "Mark VS Code's requests (~/.vscode-server/server-env-setup)"
+          blockinfile:
+            path: "{{ ansible_env.HOME }}/.vscode-server/server-env-setup"
+            marker: "# {mark} pinentry ANSIBLE MANAGED BLOCK"
+            block: |
+              export PINENTRY_USER_DATA=vscode
+            create: true
+            mode: "0644"
+          register: gpg_pinentry_vscode_marker
+
+        # VS Code reads server-env-setup only when it starts its server in WSL
+        - name: "Tell to restart VS Code's WSL server"
+          debug:
+            msg: "Close every VS Code window connected to WSL and run `wsl --shutdown` (or the \"Kill VS Code Server on Host...\" command), so that VS Code's requests get its pinentry."
+          when: gpg_pinentry_vscode_marker is changed
+
+        - name: "Mark the requests of services started by systemd, such as gpg-agent itself"
+          copy:
+            dest: "{{ ansible_env.HOME }}/.config/environment.d/pinentry.conf"
+            mode: "0644"
+            content: |
+              # See ~/.local/bin/pinentry-wsl; VS Code sets "vscode" instead.
+              PINENTRY_USER_DATA=tty
+
+        # Shells inherit "vscode" from the VS Code server, so decide per terminal: VS Code's own
+        # terminal sets TERM_PROGRAM=vscode; tmux (tmux), herdr (ghostty) and others set their own.
+        # tmux before 3.2 keeps an inherited TERM_PROGRAM, but always sets TMUX in its panes.
+        - name: "Mark the requests of terminals (.bashrc): VS Code's own terminal or another"
+          blockinfile:
+            path: "{{ ansible_env.HOME }}/.bashrc"
+            marker: "# {mark} pinentry ANSIBLE MANAGED BLOCK"
+            block: |
+              if [ "${TERM_PROGRAM:-}" = vscode ] && [ -z "${TMUX:-}" ]; then
+                export PINENTRY_USER_DATA=vscode
+              else
+                export PINENTRY_USER_DATA=tty
+              fi
+            mode: "0644"
+          register: gpg_pinentry_bashrc
+
+        - name: "Tell to open new terminals"
+          debug:
+            msg: "Open new terminals and tmux windows: shells already open keep their old PINENTRY_USER_DATA until they read ~/.bashrc again."
+          when: gpg_pinentry_bashrc is changed
+
     - name: "Set pinentry program"
       lineinfile:
-        path: "~/.gnupg/gpg-agent.conf"
-        search_string: 'pinentry-program '
-        line: "pinentry-program {{ gpg_pinentry_path | quote }}"
+        path: "{{ ansible_env.HOME }}/.gnupg/gpg-agent.conf"
+        regexp: '^\s*pinentry-program\s'   # not a commented-out line
+        line: "pinentry-program {{ gpg_pinentry_program | quote }}"
         state: present
-      when: gpg_pinentry_path && gpg_pinentry_path != None && gpg_pinentry_path | length > 0
+      when: gpg_pinentry_program | length > 0
+      register: gpg_pinentry_setting
+
+    - name: "Make gpg-agent read the new pinentry setting"
+      command: gpgconf --reload gpg-agent
+      when: gpg_pinentry_setting is changed
 
 - name: Set Git global config
   when: set_git_global_config

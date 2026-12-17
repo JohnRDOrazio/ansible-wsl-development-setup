@@ -105,7 +105,11 @@ This will take care of the following tasks (according to whether you have enable
 >
 > Also, in order to set the pinentry program to the Windows version of pinentry-qt, it is recommended to install [GPG4Win](https://www.gpg4win.org/download.html) before running the playbook.
 > Adjust the path to the pinentry executable accordingly in the `gpg_pinentry_path` variable,
-> or comment it out / set it to None / set it to empty to avoid setting the `pinentry-program` in the `gpg-agent.conf`.
+> or comment it out / set it to None / set it to empty to avoid setting the `pinentry-program` in the `gpg-agent.conf`
+> (when `gpg_pinentry_vscode_path` is set, empty that one too).
+> With `gpg_pinentry_vscode_path` set, VS Code (its WSL server and its own terminal) gets that pinentry, and other terminals,
+> such as tmux or herdr, get `gpg_pinentry_path`. VS Code reads this when it starts its WSL server: after the playbook
+> first sets it up, close every VS Code window connected to WSL and run `wsl --shutdown`.
 
 > [!NOTE]
 > The Herdr app reaches `herdr-core` over [Tailscale](https://tailscale.com/). Tailscale is installed and signed in on Windows,
