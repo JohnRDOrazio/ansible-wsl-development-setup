@@ -7,6 +7,7 @@ add_ssh_key_to_github: true
 generate_gpg_key: true
 add_gpg_key_to_github: true
 install_keychain: true
+ssh_agent_service: true        #run ssh-agent as a systemd user service at a fixed address (needs systemd in WSL)
 set_gpg_agent_config: true
 set_git_global_config: true
 install_fnm_node: true
