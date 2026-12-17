@@ -404,9 +404,20 @@
         - "~/.config/environment.d/ssh-agent.conf"
         - "~/.ssh/agent.sock"
 
-    # The user manager keeps the value from environment.d until it restarts
+    # The user manager keeps the value from environment.d until it restarts.
+    # Clear it only while it still points at this agent: a value set for
+    # another agent stays.
+    - name: "Read SSH_AUTH_SOCK from the systemd user environment"
+      command: systemctl --user show-environment
+      register: ssh_agent_user_env
+      changed_when: false
+      check_mode: false
+
     - name: "Remove the agent's address from the systemd user environment"
       command: systemctl --user unset-environment SSH_AUTH_SOCK
+      when: >-
+        ('SSH_AUTH_SOCK=/run/user/' ~ ansible_facts['user_uid'] ~ '/ssh-agent.socket')
+        in ssh_agent_user_env.stdout_lines
       changed_when: true
 
     - name: "Remove the service override"
