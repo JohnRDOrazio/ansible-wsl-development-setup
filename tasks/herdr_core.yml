@@ -1,0 +1,39 @@
+---
+# herdr-core (hc) runs and supervises terminals, for coding agents and for the Herdr app.
+# Its own install script downloads the release for this machine, checks its checksum and
+# installs it into ~/.local/bin. Later updates are `hc update`, which keeps terminals running.
+- name: "Check whether herdr-core is installed"
+  stat:
+    path: "~/.local/bin/herdr-core"
+  register: herdr_core_binary
+
+- name: "Install herdr-core"
+  when: not herdr_core_binary.stat.exists
+  block:
+
+    - name: "Download the herdr-core install script"
+      get_url:
+        url: https://releases.herdr.dev/core/install.sh
+        dest: /tmp/herdr-core-install.sh
+        mode: "0700"
+
+    - name: "Run the herdr-core install script"
+      command: sh /tmp/herdr-core-install.sh
+      environment:
+        HC_VERSION: "{{ herdr_core_version | default('') }}"
+
+    - name: "Remove the herdr-core install script"
+      file:
+        path: /tmp/herdr-core-install.sh
+        state: absent
+
+- name: "Check the installed herdr-core version"
+  command: "{{ ansible_env.HOME }}/.local/bin/hc --version"
+  register: herdr_core_version_output
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: "Report the installed herdr-core version"
+  debug:
+    msg: "{{ herdr_core_version_output.stdout | default('herdr-core is not installed yet') }}"
