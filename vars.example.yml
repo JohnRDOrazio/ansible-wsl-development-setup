@@ -93,13 +93,15 @@ remote_server_user: remoteserveruser #* when remote_server_authorize_key is true
 # useful for updating apt cache and apt installing packages
 ansible_become_password: sudopasswordhere #*
 
+# PHP comes from packages.sury.org on Ubuntu 22.04 (jammy), 24.04 (noble) and 26.04 (resolute),
+# and from the frozen Launchpad PPA on Ubuntu 20.04 (focal). The newest version becomes the default `php`.
 php_versions: # list here the versions of php you would like installed
+  - "8.6"
+  - "8.5"
   - "8.4"
-  - "8.3"
-  - "8.2"
 
 # uncomment the modules you would like to install
-# (only those available for the latest PHP 8.3 are listed here)
+# (those available from packages.sury.org are listed here; each is installed for every version above)
 php_modules:
 #  - amqp
 #  - apcu
@@ -125,7 +127,7 @@ php_modules:
 #  - http
 #  - igbinary
 #  - imagick    #* useful for image manipulation, for example in wordpress sites... requires imagemagick to be installed
-#  - imap       # not available for PHP 8.4, moved to PECL
+#  - imap
 #  - inotify
 #  - interbase
 #  - intl
@@ -140,13 +142,13 @@ php_modules:
 #  - mysql
 #  - oauth
 #  - odbc
-#  - opcache
+#  - opcache    # built into PHP 8.5 and later, so only installed for 8.4 and older
 #  - pcov
 #  - pgsql
 #  - phpdbg
 #  - protobuf
 #  - ps
-#  - pspell     # not available for PHP 8.4, moved to PECL
+#  - pspell
 #  - psr
 #  - raphf
 #  - rdkafka
@@ -156,11 +158,11 @@ php_modules:
 #  - smbclient
 #  - snmp
 #  - soap
-#  - solr       # not available (yet?) for PHP 8.4
+#  - solr
 #  - sqlite3
 #  - ssh2
 #  - stomp
-#  - swoole
+#  - swoole     # not available for PHP 8.6 yet
 #  - sybase
 #  - tidy
 #  - uopz
@@ -178,16 +180,17 @@ php_modules:
 #  - zmq
 #  - zstd
 
-# Supported Ubuntu and Python Versions
-# - Ubuntu 20.04 (focal) Python3.5 - Python3.7, Python3.9 - Python3.13
-# - Ubuntu 22.04 (jammy) Python3.7 - Python3.9, Python3.11 - Python3.13
-# - Ubuntu 24.04 (noble) Python3.7 - Python3.11, Python3.13
-# Note: Python 2.7 (focal, jammy), Python 3.8 (focal), Python 3.10 (jammy), Python3.12 (noble)
-#  are not provided by deadsnakes as upstream ubuntu provides those packages
+# Supported Ubuntu and Python Versions (deadsnakes PPA)
+# - Ubuntu 22.04 (jammy)    Python3.7 - Python3.9, Python3.11 - Python3.15
+# - Ubuntu 24.04 (noble)    Python3.7 - Python3.11, Python3.13 - Python3.16 (3.16 is still a pre-release)
+# - Ubuntu 26.04 (resolute) Python3.7 - Python3.13, Python3.15 - Python3.16 (3.16 is still a pre-release)
+# Note: Python 3.10 (jammy), Python 3.12 (noble) and Python 3.14 (resolute)
+#  are not provided by deadsnakes as upstream ubuntu provides those packages.
+#  deadsnakes no longer builds for Ubuntu 20.04 (focal).
 python_versions:
-  - "3.11"
-  - "3.12"
   - "3.13"
+  - "3.14"
+  - "3.15"
 
 python_packages:
   - "venv"

@@ -42,13 +42,14 @@
       include_tasks: tasks/imagemagick.yml
       when: make_install_imagemagick
 
-    - name: Enable PHP PPA and install PHP on Ubuntu 20 or 22
+    # packages.sury.org has no builds for Ubuntu 20.04, which keeps the frozen Launchpad PPA
+    - name: Enable PHP PPA and install PHP on Ubuntu 20
       include_tasks: tasks/php_ubuntu20.yml
-      when: install_php and ansible_distribution_major_version|int < 24
+      when: install_php and ansible_distribution_major_version|int < 22
 
-    - name: Enable PHP PPA and install PHP on Ubuntu 24
-      include_tasks: tasks/php_ubuntu24.yml
-      when: install_php and ansible_distribution_major_version|int > 22
+    - name: Enable the packages.sury.org repository and install PHP on Ubuntu 22 and later
+      include_tasks: tasks/php_sury.yml
+      when: install_php and ansible_distribution_major_version|int >= 22
 
     - name: Download and install Composer
       include_tasks: tasks/composer.yml

@@ -1,0 +1,103 @@
+---
+# Ondřej Surý's PHP packages for Ubuntu 22.04 (jammy), 24.04 (noble) and 26.04 (resolute) are published
+# at packages.sury.org. The Launchpad PPA (ppa:ondrej/php) is frozen and gets no more updates, so it is
+# replaced; installed PHP packages stay and get their next updates from the new repository.
+# Like https://packages.sury.org/php/README.txt, but with the signing key inline in the deb822 file:
+# deb.sury.org publishes it only in binary form, so it is converted to ASCII armor first.
+- name: Download the deb.sury.org signing key
+  get_url:
+    url: https://packages.sury.org/php/apt.gpg
+    dest: /tmp/debsuryorg-php.gpg
+    mode: "0644"
+    force: true
+  check_mode: false
+  changed_when: false
+
+- name: Convert the deb.sury.org signing key to ASCII armor
+  shell: |
+    GNUPGHOME=$(mktemp -d)
+    export GNUPGHOME
+    gpg --quiet --import /tmp/debsuryorg-php.gpg && gpg --export --armor
+    status=$?
+    rm -rf "$GNUPGHOME" /tmp/debsuryorg-php.gpg
+    exit $status
+  args:
+    executable: /bin/bash
+  register: sury_signing_key
+  check_mode: false
+  changed_when: false
+  failed_when: sury_signing_key.rc != 0 or '-----BEGIN PGP PUBLIC KEY BLOCK-----' not in sury_signing_key.stdout
+
+- name: Remove the frozen Launchpad PPA (deb822 format)
+  deb822_repository:
+    name: "ondrej-ubuntu-php-{{ ansible_distribution_release }}"
+    state: absent
+  become: true
+
+- name: Remove the frozen Launchpad PPA (one-line format, from add-apt-repository)
+  file:
+    path: "/etc/apt/sources.list.d/ondrej-ubuntu-php-{{ ansible_distribution_release }}.list"
+    state: absent
+  become: true
+
+- name: Add the packages.sury.org PHP repository
+  deb822_repository:
+    name: php
+    types: [deb]
+    uris: [https://packages.sury.org/php/]
+    suites: ["{{ ansible_distribution_release }}"]
+    components: [main]
+    signed_by: "{{ sury_signing_key.stdout }}"
+    state: present
+  become: true
+
+- name: Update the apt cache from the new repository
+  apt:
+    update_cache: true
+  become: true
+
+- name: Define list of PHP versions to install
+  set_fact:
+    php_versions_to_install: "{{ php_versions | map('regex_replace', '^(.*)$', 'php\\1') | list }}"
+
+# opcache is built into PHP 8.5 and later, which have no separate opcache package
+- name: Define list of PHP modules to install for each version
+  set_fact:
+    php_modules_to_install: "{{ php_modules_to_install|default([]) + (php_modules | reject('equalto', 'opcache' if item is version('8.5', '>=') else '') | map('regex_replace', '^(.*)$', 'php' ~ item ~ '-\\1') | list) }}"
+  with_items: "{{ php_versions }}"
+
+- name: Report php_versions_to_install
+  debug:
+    msg:
+      php_versions_to_install: "{{ php_versions_to_install }}"
+      php_modules_to_install: "{{ php_modules_to_install }}"
+
+- name: Install PHP
+  apt:
+    name: "{{ php_versions_to_install }}"
+    state: present
+  become: true
+
+- name: Install PHP modules
+  apt:
+    name: "{{ php_modules_to_install }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 86400
+  become: true
+  diff: true
+
+- name: Check if PHP is installed correctly
+  shell: php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;'
+  args:
+    executable: /bin/bash
+  register: php_installation_check
+  changed_when: false
+
+- name: Verify expected default PHP
+  when: php_installation_check.rc == 0
+  assert:
+    that:
+      - "php_installation_check.stdout == ( php_versions | max )"
+    fail_msg: "We expected the default version of PHP to be {{ php_versions | max }} but instead it was {{ php_installation_check.stdout }}"
+    success_msg: "Default version of PHP is in fact the expected version: {{ php_installation_check.stdout }}"

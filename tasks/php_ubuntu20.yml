@@ -35,10 +35,11 @@
   set_fact:
     php_versions_to_install: "{{ php_versions | map('regex_replace', '^(.*)$', 'php\\1') | list }}"
 
+# opcache is built into PHP 8.5 and later, which have no separate opcache package
 - name: Define list of PHP modules to install for each version
   set_fact:
-    php_modules_to_install: "{{ php_modules_to_install|default([]) + (php_modules | map('regex_replace', '^(.*)$', item ~ '-\\1') | list) }}"
-  with_items: "{{ php_versions_to_install }}"
+    php_modules_to_install: "{{ php_modules_to_install|default([]) + (php_modules | reject('equalto', 'opcache' if item is version('8.5', '>=') else '') | map('regex_replace', '^(.*)$', 'php' ~ item ~ '-\\1') | list) }}"
+  with_items: "{{ php_versions }}"
 
 - name: Report php_versions_to_install
   debug:
