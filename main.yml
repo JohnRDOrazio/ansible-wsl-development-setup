@@ -12,6 +12,10 @@
       include_tasks: tasks/ssh_gpg.yml
       when: generate_ssh_key or generate_gpg_key
 
+    - name: Install herdr-core (hc)
+      include_tasks: tasks/herdr_core.yml
+      when: install_herdr_core | default(false)
+
     - name: Install FNM node manager
       include_tasks: tasks/fnm_node.yml
       when: install_fnm_node

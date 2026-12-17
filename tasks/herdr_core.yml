@@ -1,0 +1,59 @@
+---
+# herdr-core (hc) runs and supervises terminals, for coding agents and for the Herdr app.
+# Its own install script downloads the release for this machine, checks its checksum and
+# installs it into ~/.local/bin. Later updates are `hc update`, which keeps terminals running.
+- name: "Check whether herdr-core is installed"
+  stat:
+    path: "~/.local/bin/herdr-core"
+  register: herdr_core_binary
+
+- name: "Install herdr-core"
+  when: not herdr_core_binary.stat.exists
+  block:
+
+    # The install script fetches the release with curl
+    - name: "Ensure curl is installed"
+      apt:
+        name: curl
+        state: present
+      become: true
+
+    # A private folder: a fixed name in /tmp could be planted by another account
+    - name: "Create a private folder for the install script"
+      tempfile:
+        state: directory
+        suffix: herdr-core
+      register: herdr_core_tmp
+      check_mode: false
+
+    - name: "Download and run the herdr-core install script"
+      block:
+        - name: "Download the herdr-core install script"
+          get_url:
+            url: https://releases.herdr.dev/core/install.sh
+            dest: "{{ herdr_core_tmp.path }}/install.sh"
+            mode: "0700"
+            force: true
+
+        - name: "Run the herdr-core install script"
+          command: "sh {{ herdr_core_tmp.path }}/install.sh"
+          environment:
+            HC_VERSION: "{{ herdr_core_version | default('') }}"
+
+      always:
+        - name: "Remove the install script's folder"
+          file:
+            path: "{{ herdr_core_tmp.path }}"
+            state: absent
+          check_mode: false
+
+- name: "Check the installed herdr-core version"
+  command: "{{ ansible_env.HOME }}/.local/bin/herdr-core --version"
+  register: herdr_core_version_output
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: "Report the installed herdr-core version"
+  debug:
+    msg: "{{ herdr_core_version_output.stdout | default('herdr-core is not installed yet', true) }}"

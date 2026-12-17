@@ -7,12 +7,14 @@ add_ssh_key_to_github: true
 generate_gpg_key: true
 add_gpg_key_to_github: true
 install_keychain: true
+ssh_agent_service: true        #run ssh-agent as a systemd user service at a fixed address (needs systemd in WSL)
 set_gpg_agent_config: true
 set_git_global_config: true
 install_fnm_node: true
 install_npm_globals: true       #make sure to set the Node.js version and the packages to install below
 install_bun: true
 install_gcloud_cli: true
+install_herdr_core: true       #herdr-core (hc), terminals for coding agents and the Herdr app
 install_rbenv_ruby: true
 install_php: true               #make sure to set the desired version(s) of PHP to install below
 install_composer: true
@@ -68,6 +70,10 @@ npm_global_packages:
 
 # leave empty for the latest Bun, or pin a release tag such as "bun-v1.3.3"; once installed, update with `bun upgrade`
 bun_version: ""
+
+# leave empty for the latest herdr-core release, or pin one such as "0.1.23";
+# once installed, update with `hc update`
+herdr_core_version: ""
 
 # git global configuration
 git_user_name: "{{ gpg_realname }}"
