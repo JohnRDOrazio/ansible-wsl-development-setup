@@ -81,6 +81,7 @@
     insertbefore: BOF
     block: |
       [ -f "$HOME/.elan/env" ] && . "$HOME/.elan/env"
+    create: true
   register: elan_bashrc
 
 - name: "Tell to open new terminals"
