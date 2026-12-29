@@ -13,6 +13,7 @@ set_git_global_config: true
 install_fnm_node: true
 install_npm_globals: true       #make sure to set the Node.js version and the packages to install below
 install_bun: true
+install_elan: true             #elan, the toolchain manager of the Lean theorem prover
 install_gcloud_cli: true
 install_herdr_core: true       #herdr-core (hc), terminals for coding agents and the Herdr app
 install_rbenv_ruby: true
@@ -77,6 +78,10 @@ npm_global_packages:
 
 # leave empty for the latest Bun, or pin a release tag such as "bun-v1.3.3"; once installed, update with `bun upgrade`
 bun_version: ""
+
+# the Lean toolchain that elan makes the default when it is first installed: "stable", or a release such as
+# "leanprover/lean4:v4.20.0"; a project's own lean-toolchain file takes precedence
+elan_default_toolchain: "stable"
 
 # leave empty for the latest herdr-core release, or pin one such as "0.1.23";
 # once installed, update with `hc update`
