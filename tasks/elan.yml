@@ -1,0 +1,83 @@
+---
+# elan, the Lean toolchain manager: its own install script puts elan, lean and lake in ~/.elan/bin.
+# Later updates are `elan self update` (elan itself) and `elan update` (the toolchains).
+- name: "Check whether elan is installed"
+  stat:
+    path: "{{ ansible_env.HOME }}/.elan/bin/elan"
+  register: elan_binary
+
+- name: "Install elan"
+  when: not elan_binary.stat.exists
+  block:
+
+    - name: "Ensure curl and git are installed (elan's install script and lake need them)"
+      apt:
+        name: [curl, git]
+        state: present
+        update_cache: true
+        cache_valid_time: 86400
+      become: true
+
+    # A private folder: a fixed name in /tmp could be planted by another account
+    - name: "Create a private folder for the install script"
+      tempfile:
+        state: directory
+        suffix: elan
+      register: elan_tmp
+      check_mode: false
+
+    - name: "Download and run the elan install script"
+      block:
+        - name: "Download the elan install script"
+          get_url:
+            url: https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh
+            dest: "{{ elan_tmp.path }}/elan-init.sh"
+            mode: "0700"
+            force: true
+
+        # --no-modify-path: the script would only change ~/.profile, which non-login shells don't read
+        - name: "Run the elan install script"
+          command:
+            argv:
+              - sh
+              - "{{ elan_tmp.path }}/elan-init.sh"
+              - "-y"
+              - "--no-modify-path"
+              - "--default-toolchain"
+              - "{{ elan_default_toolchain | default('stable', true) }}"
+
+      always:
+        - name: "Remove the install script's folder"
+          file:
+            path: "{{ elan_tmp.path }}"
+            state: absent
+          check_mode: false
+
+# Above the line where Ubuntu's .bashrc stops for non-interactive shells, so that
+# coding agents and editors find lean and lake too, not only terminals.
+- name: "Add elan to PATH for every shell (.bashrc)"
+  blockinfile:
+    path: "{{ ansible_env.HOME }}/.bashrc"
+    marker: "# {mark} elan ANSIBLE MANAGED BLOCK"
+    insertbefore: "^# If not running interactively, don't do anything"
+    block: |
+      [ -f "$HOME/.elan/env" ] && . "$HOME/.elan/env"
+    create: true
+    mode: "0644"
+  register: elan_bashrc
+
+- name: "Tell to open new terminals"
+  debug:
+    msg: "Open new terminals and restart running coding agents: shells already open don't have ~/.elan/bin on PATH until they read ~/.bashrc again."
+  when: elan_bashrc is changed
+
+- name: "Check the installed elan version"
+  command: "{{ ansible_env.HOME }}/.elan/bin/elan --version"
+  register: elan_version_output
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: "Report the installed elan version"
+  debug:
+    msg: "{{ elan_version_output.stdout if elan_version_output.rc == 0 else 'elan is not installed yet' }}"

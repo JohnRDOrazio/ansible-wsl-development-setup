@@ -88,6 +88,7 @@ This will take care of the following tasks (according to whether you have enable
 - make sure that `FNM` (node version manager) is installed
 - install the `fnm_default_node` version of Node.js, make it the default, and install the global npm packages listed in `npm_global_packages` into it (global packages belong to one Node.js version: after changing the default, run the playbook again)
 - make sure that `Bun` is installed, using its own install script (update it later with `bun upgrade`)
+- make sure that `elan` (toolchain manager of the Lean theorem prover) is installed, using its own install script, and is on `PATH` for non-interactive shells too (update it later with `elan self update`, and the toolchains with `elan update`)
 - make sure that the Google Cloud CLI (`gcloud`) is installed from Google's apt repository
 - make sure that `RBENV` (Ruby version manager) is installed
 - make sure that the current latest stable version of `Ruby` is installed

@@ -28,6 +28,10 @@
       include_tasks: tasks/bun.yml
       when: install_bun | default(false)
 
+    - name: Install elan (Lean)
+      include_tasks: tasks/elan.yml
+      when: install_elan | default(false)
+
     - name: Install the Google Cloud CLI
       include_tasks: tasks/gcloud.yml
       when: install_gcloud_cli | default(false)
