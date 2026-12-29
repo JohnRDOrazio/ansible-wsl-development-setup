@@ -6,8 +6,15 @@
     path: "{{ ansible_env.HOME }}/.elan/bin/elan"
   register: elan_binary
 
+# The install script writes the binary before it has finished: this marker, removed only after
+# success, makes the next run repeat an installation that failed or was interrupted.
+- name: "Check whether an earlier installation by this playbook was left unfinished"
+  stat:
+    path: "{{ ansible_env.HOME }}/.elan-install-pending"
+  register: elan_pending
+
 - name: "Install elan"
-  when: not elan_binary.stat.exists
+  when: not elan_binary.stat.exists or elan_pending.stat.exists
   block:
 
     - name: "Ensure curl and git are installed (elan's install script and lake need them)"
@@ -35,6 +42,12 @@
             mode: "0700"
             force: true
 
+        - name: "Mark the installation as started"
+          copy:
+            content: ""
+            dest: "{{ ansible_env.HOME }}/.elan-install-pending"
+            mode: "0600"
+
         # --no-modify-path: the script would only change ~/.profile, which non-login shells don't read
         - name: "Run the elan install script"
           command:
@@ -46,6 +59,11 @@
               - "--default-toolchain"
               - "{{ elan_default_toolchain | default('stable', true) }}"
 
+        - name: "Mark the installation as finished"
+          file:
+            path: "{{ ansible_env.HOME }}/.elan-install-pending"
+            state: absent
+
       always:
         - name: "Remove the install script's folder"
           file:
@@ -53,17 +71,16 @@
             state: absent
           check_mode: false
 
-# Above the line where Ubuntu's .bashrc stops for non-interactive shells, so that
-# coding agents and editors find lean and lake too, not only terminals.
+# At the top, because Ubuntu's .bashrc stops early for non-interactive shells: coding agents
+# and editors must find lean and lake too, not only terminals. A block already there stays in place.
+# No mode, so that the file keeps its own permissions.
 - name: "Add elan to PATH for every shell (.bashrc)"
   blockinfile:
     path: "{{ ansible_env.HOME }}/.bashrc"
     marker: "# {mark} elan ANSIBLE MANAGED BLOCK"
-    insertbefore: "^# If not running interactively, don't do anything"
+    insertbefore: BOF
     block: |
       [ -f "$HOME/.elan/env" ] && . "$HOME/.elan/env"
-    create: true
-    mode: "0644"
   register: elan_bashrc
 
 - name: "Tell to open new terminals"
